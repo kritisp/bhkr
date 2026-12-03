@@ -2,16 +2,15 @@ import bcrypt from "bcrypt";
 
 import { connectDatabase, disconnectDatabase } from "./config/db.ts";
 import { loadConfig } from "./config/env.ts";
+import type { ServerConfig } from "./config/env.ts";
 import { logError, logInfo } from "./lib/logger.ts";
 import { DrinkModel } from "./models/Drink.ts";
-import { StaffInviteModel } from "./models/StaffInvite.ts";
 import { UserModel } from "./models/User.ts";
 import { INITIAL_DRINKS } from "./seedData.ts";
 
 const BCRYPT_ROUNDS = 10;
 
-export async function seedDatabase(): Promise<void> {
-  const config = loadConfig();
+export async function seedDatabase(config: ServerConfig = loadConfig()): Promise<void> {
 
   const existingDrinkCount = await DrinkModel.countDocuments();
   if (existingDrinkCount === 0) {
@@ -25,22 +24,6 @@ export async function seedDatabase(): Promise<void> {
     );
     logInfo("Verified drink catalog seed");
   }
-
-  const invitedEmails = Array.from(
-    new Set([
-      config.initialStaffEmail,
-      "staff@javashipped.local",
-      "kitchen@javashipped.local",
-      ...config.extraInvitedEmails,
-    ]),
-  );
-
-  await Promise.all(
-    invitedEmails.map((email) =>
-      StaffInviteModel.updateOne({ email }, { $setOnInsert: { email } }, { upsert: true }),
-    ),
-  );
-  logInfo(`Verified ${invitedEmails.length} staff invite(s)`);
 
   const existingStaff = await UserModel.findOne({ email: config.initialStaffEmail });
   if (existingStaff === null) {

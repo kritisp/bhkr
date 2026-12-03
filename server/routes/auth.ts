@@ -9,7 +9,6 @@ import { asyncHandler } from "../lib/asyncHandler.ts";
 import { logInfo } from "../lib/logger.ts";
 import { serializeUser } from "../lib/serialize.ts";
 import { createAuthMiddleware, getAuthUser, signStaffToken } from "../middleware/auth.ts";
-import { StaffInviteModel } from "../models/StaffInvite.ts";
 import { UserModel } from "../models/User.ts";
 
 const BCRYPT_ROUNDS = 10;
@@ -82,14 +81,6 @@ export function createAuthRouter(config: ServerConfig): Router {
       }
 
       const email = parsed.data.email.trim().toLowerCase();
-      const invite = await StaffInviteModel.findOne({ email });
-      if (invite === null) {
-        res.status(403).json({
-          error: "This email is not on the invited staff list. Ask an administrator for an invite.",
-        });
-        return;
-      }
-
       const existing = await UserModel.findOne({ email });
       if (existing !== null) {
         res.status(409).json({
@@ -107,7 +98,7 @@ export function createAuthRouter(config: ServerConfig): Router {
 
       const dto = serializeUser(created);
       res.status(201).json({
-        message: "Your invited staff account is ready. Sign in with your new password.",
+        message: "Your staff account is ready. Sign in with your new password.",
         user: dto,
       });
     }),

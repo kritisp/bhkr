@@ -103,7 +103,7 @@ function buildOrdersByMobileQuery(mobile: string) {
   return queryOptions({
     queryKey: ["orders", "mobile", mobile],
     queryFn: (): Promise<Array<Order>> =>
-      apiRequest(`/api/orders/mobile/${encodeURIComponent(mobile)}`, orderListSchema),
+      apiRequest(`/api/orders/customer/${encodeURIComponent(mobile)}`, orderListSchema),
   });
 }
 
@@ -164,6 +164,28 @@ export interface AnalyticsSummary {
   totalCompletedOrders: number;
   perDrink: Array<DrinkStats>;
 }
+
+const drinkStatsSchema: z.ZodType<DrinkStats> = z.object({
+  name: z.string(),
+  orders: z.number(),
+  quantity: z.number(),
+  sales: z.number(),
+  percent: z.number(),
+});
+
+const analyticsSummarySchema: z.ZodType<AnalyticsSummary> = z.object({
+  totalOrders: z.number(),
+  totalSales: z.number(),
+  totalDrinksSold: z.number(),
+  totalCompletedOrders: z.number(),
+  perDrink: z.array(drinkStatsSchema),
+});
+
+export const analyticsQuery = queryOptions({
+  queryKey: ["orders", "analytics"],
+  queryFn: (): Promise<AnalyticsSummary> =>
+    apiRequest("/api/analytics", analyticsSummarySchema, { auth: true }),
+});
 
 function roundToTenth(value: number): number {
   return Math.round(value * 10) / 10;

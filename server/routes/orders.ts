@@ -28,12 +28,19 @@ const placeOrderSchema = z.object({
 });
 
 const cancelOrderSchema = z.object({
-  mobile: z.string().regex(MOBILE_REGEX, "Enter a valid 10-digit mobile number"),
+  mobile: z.string().regex(MOBILE_REGEX, "Enter a valid 10-digit mobile number").optional(),
 });
 
-const advanceStatusSchema = z.object({
-  nextStatus: z.enum(["Received", "Being Prepared", "Delivered"]),
-});
+const statusValueSchema = z.enum(["Received", "Being Prepared", "Delivered"]);
+
+const advanceStatusSchema = z
+  .object({
+    nextStatus: statusValueSchema.optional(),
+    status: statusValueSchema.optional(),
+  })
+  .refine((data) => data.nextStatus !== undefined || data.status !== undefined, {
+    message: "Invalid target order status",
+  });
 
 function singleParam(value: string | Array<string> | undefined): string {
   if (value === undefined) {
@@ -80,7 +87,7 @@ export function createOrdersRouter(config: ServerConfig): Router {
           res.status(400).json({ error: "Out of stock" });
           return;
         }
-        res.status(400).json({ error: `Only ${existingDrink.stock} left in stock` });
+        res.status(400).json({ error: `Out of stock (only ${existingDrink.stock} left)` });
         return;
       }
 
@@ -114,19 +121,19 @@ export function createOrdersRouter(config: ServerConfig): Router {
     }),
   );
 
-  // Public: look up orders by 10-digit mobile number.
-  router.get(
-    "/mobile/:mobile",
-    asyncHandler(async (req: Request, res: Response): Promise<void> => {
-      const mobile = singleParam(req.params["mobile"]);
-      if (!MOBILE_REGEX.test(mobile)) {
-        res.status(400).json({ error: "Enter a valid 10-digit mobile number" });
-        return;
-      }
-      const orders = await OrderModel.find({ mobile }).sort({ created_at: -1 });
-      res.json(orders.map((order) => serializeOrder(order)));
-    }),
-  );
+  // Public: look up orders by 10-digit mobile number (/customer/:mobile and /mobile/:mobile alias).
+  const lookupOrdersByMobile = asyncHandler(async (req: Request, res: Response): Promise<void> => {
+    const mobile = singleParam(req.params["mobile"]);
+    if (!MOBILE_REGEX.test(mobile)) {
+      res.status(400).json({ error: "Enter a valid 10-digit mobile number" });
+      return;
+    }
+    const orders = await OrderModel.find({ mobile }).sort({ created_at: -1 });
+    res.json(orders.map((order) => serializeOrder(order)));
+  });
+
+  router.get("/customer/:mobile", lookupOrdersByMobile);
+  router.get("/mobile/:mobile", lookupOrdersByMobile);
 
   // Staff-only: view all orders newest first.
   router.get(
@@ -159,8 +166,10 @@ export function createOrdersRouter(config: ServerConfig): Router {
     asyncHandler(async (req: Request, res: Response): Promise<void> => {
       const orderId = singleParam(req.params["id"]);
       const bodyPayload: unknown = req.body;
-      const rawMobile: unknown = bodyPayload ?? { mobile: req.query["mobile"] };
-      const parsed = cancelOrderSchema.safeParse(rawMobile);
+      const queryMobile = req.query["mobile"];
+      const rawInput: unknown =
+        bodyPayload ?? (queryMobile === undefined ? {} : { mobile: queryMobile });
+      const parsed = cancelOrderSchema.safeParse(rawInput);
       if (!parsed.success) {
         res.status(400).json({
           error: parsed.error.issues[0]?.message ?? "Enter a valid 10-digit mobile number",
@@ -174,14 +183,14 @@ export function createOrdersRouter(config: ServerConfig): Router {
       }
 
       const { mobile } = parsed.data;
+      const orderFilter = mobile === undefined ? { ["_id"]: orderId } : { ["_id"]: orderId, mobile };
       const deletedOrder = await OrderModel.findOneAndDelete({
-        ["_id"]: orderId,
-        mobile,
+        ...orderFilter,
         status: "Received",
       });
 
       if (deletedOrder === null) {
-        const existing = await OrderModel.findOne({ ["_id"]: orderId, mobile });
+        const existing = await OrderModel.findOne(orderFilter);
         if (existing !== null) {
           res.status(400).json({ error: 'Only orders still in "Received" can be cancelled' });
           return;
@@ -215,6 +224,7 @@ export function createOrdersRouter(config: ServerConfig): Router {
         res.status(400).json({ error: "Invalid target order status" });
         return;
       }
+      const requestedStatus = parsed.data.nextStatus ?? parsed.data.status;
 
       const currentOrder = await OrderModel.findById(orderId);
       if (currentOrder === null) {
@@ -227,7 +237,7 @@ export function createOrdersRouter(config: ServerConfig): Router {
         res.status(400).json({ error: "This order is already delivered" });
         return;
       }
-      if (parsed.data.nextStatus !== expectedNext) {
+      if (requestedStatus !== expectedNext) {
         res.status(400).json({ error: `This order can only move to "${expectedNext}"` });
         return;
       }

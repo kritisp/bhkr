@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 
 import { StaffGate } from "@/components/coffee/StaffGate";
-import { allOrdersQuery, summarizeOrders } from "@/lib/coffee";
+import { analyticsQuery } from "@/lib/coffee";
 import { pageHead } from "@/lib/page-head";
 
 export const Route = createFileRoute("/analytics")({
@@ -39,19 +39,19 @@ function Heading(): React.JSX.Element {
 }
 
 function Analytics(): React.JSX.Element {
-  const orders = useQuery(allOrdersQuery);
+  const analytics = useQuery(analyticsQuery);
 
-  if (orders.isError) {
+  if (analytics.isError) {
     return (
       <section className="analytics-page">
         <Heading />
         <div className="notice notice-error" role="alert">
-          We couldn’t load analytics right now. {orders.error.message}
+          We couldn’t load analytics right now. {analytics.error.message}
         </div>
       </section>
     );
   }
-  if (orders.isPending) {
+  if (analytics.isPending) {
     return (
       <section className="analytics-page">
         <Heading />
@@ -62,7 +62,7 @@ function Analytics(): React.JSX.Element {
     );
   }
 
-  const data = summarizeOrders(orders.data);
+  const data = analytics.data;
   const topDrink = data.perDrink[0];
 
   return (
@@ -75,11 +75,11 @@ function Analytics(): React.JSX.Element {
           className="secondary refresh-button"
           type="button"
           onClick={() => {
-            void orders.refetch();
+            void analytics.refetch();
           }}
-          disabled={orders.isFetching}
+          disabled={analytics.isFetching}
         >
-          <span aria-hidden="true">↻</span> {orders.isFetching ? "Updating…" : "Refresh data"}
+          <span aria-hidden="true">↻</span> {analytics.isFetching ? "Updating…" : "Refresh data"}
         </button>
       </div>
       <Heading />

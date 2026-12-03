@@ -5,6 +5,7 @@ import express from "express";
 import { isDatabaseConnected } from "./config/db.ts";
 import type { ServerConfig } from "./config/env.ts";
 import { logError } from "./lib/logger.ts";
+import { createAnalyticsRouter } from "./routes/analytics.ts";
 import { createAuthRouter } from "./routes/auth.ts";
 import { createDrinksRouter } from "./routes/drinks.ts";
 import { createOrdersRouter } from "./routes/orders.ts";
@@ -39,6 +40,7 @@ export function createApp(config: ServerConfig): Express {
     });
   });
 
+  app.use("/api/analytics", createAnalyticsRouter(config));
   app.use("/api/auth", createAuthRouter(config));
   app.use("/api/drinks", createDrinksRouter());
   app.use("/api/orders", createOrdersRouter(config));

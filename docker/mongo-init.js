@@ -1,9 +1,9 @@
 // Executed automatically by MongoDB Docker entrypoint via mongosh on first initialization.
-const dbName = "javashipped";
+const dbName = "coffeeDB";
 const database = db.getSiblingDB(dbName);
 
 const existingCollections = database.getCollectionNames();
-for (const name of ["drinks", "customers", "orders", "users", "staff_invites"]) {
+for (const name of ["drinks", "customers", "orders", "users"]) {
   if (!existingCollections.includes(name)) {
     database.createCollection(name);
   }
@@ -17,7 +17,6 @@ database.orders.createIndex({ customer_id: 1 });
 database.orders.createIndex({ drink_id: 1 });
 database.orders.createIndex({ created_at: -1 });
 database.users.createIndex({ email: 1 }, { unique: true });
-database.staff_invites.createIndex({ email: 1 }, { unique: true });
 
 const drinks = [
   {
@@ -80,18 +79,4 @@ for (const drink of drinks) {
   database.drinks.updateOne({ name: drink.name }, { $setOnInsert: drink }, { upsert: true });
 }
 
-const invitedEmails = [
-  "barista@javashipped.local",
-  "staff@javashipped.local",
-  "kitchen@javashipped.local",
-];
-
-for (const email of invitedEmails) {
-  database.staff_invites.updateOne(
-    { email },
-    { $setOnInsert: { email, created_at: new Date() } },
-    { upsert: true },
-  );
-}
-
-print(`[mongosh] Initialized '${dbName}' database with ${drinks.length} drinks and staff invites.`);
+print(`[mongosh] Initialized '${dbName}' database with ${drinks.length} drinks.`);

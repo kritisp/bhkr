@@ -11,7 +11,6 @@ import type { ServerConfig } from "../config/env.ts";
 import { CustomerModel } from "../models/Customer.ts";
 import { DrinkModel } from "../models/Drink.ts";
 import { OrderModel } from "../models/Order.ts";
-import { StaffInviteModel } from "../models/StaffInvite.ts";
 import { UserModel } from "../models/User.ts";
 import { seedDatabase } from "../seed.ts";
 
@@ -72,7 +71,6 @@ function buildTestConfig(mongoUri: string, isProduction = false): ServerConfig {
     corsOrigins: ["http://localhost:5173"],
     initialStaffEmail: "barista@javashipped.local",
     initialStaffPassword: "JavaShipped#2026",
-    extraInvitedEmails: ["invited@javashipped.local"],
   };
 }
 
@@ -98,15 +96,15 @@ beforeEach(async () => {
     CustomerModel.deleteMany({}),
     OrderModel.deleteMany({}),
     UserModel.deleteMany({}),
-    StaffInviteModel.deleteMany({}),
   ]);
-  await seedDatabase();
+  await seedDatabase(buildTestConfig(mongoUri));
 });
 
 describe("JavaShipped MERN API", () => {
   it("reports health and idempotently seeds 6 drinks and initial staff", async () => {
-    const app = createApp(buildTestConfig(mongoUri));
-    await seedDatabase();
+    const config = buildTestConfig(mongoUri);
+    const app = createApp(config);
+    await seedDatabase(config);
 
     const health = await request(app).get("/api/health");
     expect(health.status).toBe(200);
@@ -190,18 +188,22 @@ describe("JavaShipped MERN API", () => {
     const raceStatuses = [raceA.status, raceB.status].toSorted((a, b) => a - b);
     expect(raceStatuses).toEqual([201, 400]);
 
-    // Lookup by mobile & ID
-    const byMobileRes = await request(app).get("/api/orders/mobile/9876543210");
-    expect(byMobileRes.status).toBe(200);
-    const mobileOrders = orderListSchema.parse(byMobileRes.body);
+    // Lookup by mobile (/customer/:mobile and /mobile/:mobile alias) & ID
+    const byCustomerRes = await request(app).get("/api/orders/customer/9876543210");
+    expect(byCustomerRes.status).toBe(200);
+    const mobileOrders = orderListSchema.parse(byCustomerRes.body);
     expect(mobileOrders).toHaveLength(1);
     expect(mobileOrders[0]?.id).toBe(createdOrder.id);
+
+    const byAliasRes = await request(app).get("/api/orders/mobile/9876543210");
+    expect(byAliasRes.status).toBe(200);
+    expect(orderListSchema.parse(byAliasRes.body)).toHaveLength(1);
 
     const byIdRes = await request(app).get(`/api/orders/${createdOrder.id}`);
     expect(byIdRes.status).toBe(200);
     expect(orderSchema.parse(byIdRes.body).id).toBe(createdOrder.id);
 
-    // Cancel order restores stock
+    // Cancel order restores stock (with mobile verification, and directly by ID when mobile is omitted)
     const wrongMobileCancel = await request(app)
       .delete(`/api/orders/${createdOrder.id}`)
       .send({ mobile: "9999999999" });
@@ -214,24 +216,41 @@ describe("JavaShipped MERN API", () => {
 
     const drinksAfterCancel = drinkListSchema.parse((await request(app).get("/api/drinks")).body);
     expect(drinksAfterCancel.find((d) => d.id === latte.id)?.stock).toBe(40);
+
+    // Direct DELETE /api/orders/:id without mobile body also cancels Received order & restores stock
+    const directOrderRes = await request(app).post("/api/orders").send({
+      customerName: "Kiran",
+      mobile: "9876543211",
+      drinkId: latte.id,
+      size: "Small",
+      quantity: 1,
+      deliveryAddress: "12 Park Road",
+    });
+    expect(directOrderRes.status).toBe(201);
+    const directOrder = orderSchema.parse(directOrderRes.body);
+    const directCancelRes = await request(app).delete(`/api/orders/${directOrder.id}`);
+    expect(directCancelRes.status).toBe(204);
+    const drinksAfterDirectCancel = drinkListSchema.parse(
+      (await request(app).get("/api/drinks")).body,
+    );
+    expect(drinksAfterDirectCancel.find((d) => d.id === latte.id)?.stock).toBe(40);
   });
 
-  it("enforces invited staff registration, bcrypt hashing, JWT auth, and dev/prod reset separation", async () => {
+  it("supports staff registration, bcrypt hashing, JWT auth, and dev/prod reset separation", async () => {
     const devApp = createApp(buildTestConfig(mongoUri, false));
 
-    // Uninvited email rejected
-    const uninvitedRes = await request(devApp).post("/api/auth/register").send({
-      email: "stranger@example.com",
-      password: "Password123!",
-    });
-    expect(uninvitedRes.status).toBe(403);
-
-    // Invited email succeeds and hashes password with bcrypt
-    const invitedRes = await request(devApp).post("/api/auth/register").send({
+    // Any valid email can register as kitchen staff and password is stored hashed with bcrypt
+    const registerRes = await request(devApp).post("/api/auth/register").send({
       email: "staff@javashipped.local",
       password: "StrongPassword123",
     });
-    expect(invitedRes.status).toBe(201);
+    expect(registerRes.status).toBe(201);
+
+    const duplicateRes = await request(devApp).post("/api/auth/register").send({
+      email: "staff@javashipped.local",
+      password: "StrongPassword123",
+    });
+    expect(duplicateRes.status).toBe(409);
 
     const savedUser = await UserModel.findOne({ email: "staff@javashipped.local" });
     expect(savedUser).not.toBeNull();
@@ -315,8 +334,9 @@ describe("JavaShipped MERN API", () => {
     });
     const order = orderSchema.parse(orderRes.body);
 
-    // Unauthenticated kitchen calls fail
+    // Unauthenticated kitchen & analytics calls fail
     expect((await request(app).get("/api/orders")).status).toBe(401);
+    expect((await request(app).get("/api/analytics")).status).toBe(401);
     expect(
       (
         await request(app)
@@ -339,11 +359,11 @@ describe("JavaShipped MERN API", () => {
       .send({ nextStatus: "Delivered" });
     expect(skipRes.status).toBe(400);
 
-    // Advance Received -> Being Prepared
+    // Advance Received -> Being Prepared (accepts `nextStatus` or `status`)
     const prepRes = await request(app)
       .patch(`/api/orders/${order.id}/status`)
       .set("Authorization", `Bearer ${token}`)
-      .send({ nextStatus: "Being Prepared" });
+      .send({ status: "Being Prepared" });
     expect(prepRes.status).toBe(200);
     expect(orderSchema.parse(prepRes.body).status).toBe("Being Prepared");
 
@@ -361,7 +381,7 @@ describe("JavaShipped MERN API", () => {
     expect(deliveredRes.status).toBe(200);
     expect(orderSchema.parse(deliveredRes.body).status).toBe("Delivered");
 
-    // Kitchen & Analytics fetch
+    // Kitchen & MongoDB Aggregation Analytics fetch
     const allOrdersRes = await request(app)
       .get("/api/orders")
       .set("Authorization", `Bearer ${token}`);
@@ -372,5 +392,25 @@ describe("JavaShipped MERN API", () => {
     expect(summary.totalSales).toBe(540);
     expect(summary.totalDrinksSold).toBe(3);
     expect(summary.totalCompletedOrders).toBe(1);
+
+    const analyticsRes = await request(app)
+      .get("/api/analytics")
+      .set("Authorization", `Bearer ${token}`);
+    expect(analyticsRes.status).toBe(200);
+    expect(analyticsRes.body).toEqual({
+      totalOrders: 1,
+      totalSales: 540,
+      totalDrinksSold: 3,
+      totalCompletedOrders: 1,
+      perDrink: [
+        {
+          name: "Cappuccino",
+          orders: 1,
+          quantity: 3,
+          sales: 540,
+          percent: 100,
+        },
+      ],
+    });
   });
 });

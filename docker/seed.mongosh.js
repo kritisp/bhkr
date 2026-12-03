@@ -1,6 +1,6 @@
 // Standalone idempotent mongosh seed script.
-// Usage: mongosh "mongodb://localhost:27017/javashipped" docker/seed.mongosh.js
-const targetDb = db.getSiblingDB("javashipped");
+// Usage: mongosh "mongodb://localhost:27017/coffeeDB" docker/seed.mongosh.js
+const targetDb = db.getSiblingDB("coffeeDB");
 
 const drinks = [
   {
@@ -63,17 +63,4 @@ for (const drink of drinks) {
   targetDb.drinks.updateOne({ name: drink.name }, { $setOnInsert: drink }, { upsert: true });
 }
 
-for (const email of [
-  "barista@javashipped.local",
-  "staff@javashipped.local",
-  "kitchen@javashipped.local",
-]) {
-  targetDb.staff_invites.updateOne(
-    { email },
-    { $setOnInsert: { email, created_at: new Date() } },
-    { upsert: true },
-  );
-}
-
 print(`[mongosh] Drink count: ${targetDb.drinks.countDocuments()}`);
-print(`[mongosh] Staff invite count: ${targetDb.staff_invites.countDocuments()}`);

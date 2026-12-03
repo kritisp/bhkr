@@ -5,6 +5,7 @@ import { clearStoredToken, getStoredToken, setStoredToken } from "@/lib/api";
 import {
   advanceOrderStatus,
   allOrdersQuery,
+  analyticsQuery,
   cancelOrder,
   drinksQuery,
   orderQuery,
@@ -72,11 +73,32 @@ describe("frontend API client wiring", () => {
         if (url === `/api/orders/${SAMPLE_ORDER.id}` && method === "GET") {
           return Promise.resolve(new Response(JSON.stringify(SAMPLE_ORDER), { status: 200 }));
         }
-        if (url === "/api/orders/mobile/9876543210" && method === "GET") {
+        if (url === "/api/orders/customer/9876543210" && method === "GET") {
           return Promise.resolve(new Response(JSON.stringify([SAMPLE_ORDER]), { status: 200 }));
         }
         if (url === `/api/orders/${SAMPLE_ORDER.id}` && method === "DELETE") {
           return Promise.resolve(new Response(null, { status: 204 }));
+        }
+        if (url === "/api/analytics" && method === "GET") {
+          const authHeader =
+            init?.headers === undefined ? null : new Headers(init.headers).get("Authorization");
+          if (authHeader !== "Bearer test-jwt-token") {
+            return Promise.resolve(
+              new Response(JSON.stringify({ error: "Unauthorized" }), { status: 401 }),
+            );
+          }
+          return Promise.resolve(
+            new Response(
+              JSON.stringify({
+                totalOrders: 1,
+                totalSales: 380,
+                totalDrinksSold: 2,
+                totalCompletedOrders: 0,
+                perDrink: [{ name: "Latte", orders: 1, quantity: 2, sales: 380, percent: 100 }],
+              }),
+              { status: 200 },
+            ),
+          );
         }
         if (url === "/api/orders" && method === "GET") {
           const authHeader =
@@ -140,6 +162,11 @@ describe("frontend API client wiring", () => {
 
     const staffOrders = await queryClient.query({ ...allOrdersQuery, staleTime: "static" });
     expect(staffOrders).toHaveLength(1);
+
+    const analytics = await queryClient.query({ ...analyticsQuery, staleTime: "static" });
+    expect(analytics.totalOrders).toBe(1);
+    expect(analytics.totalSales).toBe(380);
+    expect(analytics.perDrink[0]?.name).toBe("Latte");
 
     const advanced = await advanceOrderStatus(SAMPLE_ORDER.id, "Being Prepared");
     expect(advanced.status).toBe("Being Prepared");

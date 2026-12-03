@@ -95,7 +95,7 @@ function Login(): React.JSX.Element {
         <h1>{heading}</h1>
         <p>
           {mode === "set-up"
-            ? "First time here? Use your invited staff email and choose a new password."
+            ? "Create a kitchen staff account using your email and a new password."
             : "Manage the kitchen and view your shop’s performance."}
         </p>
         {notice !== "" && (

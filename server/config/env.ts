@@ -11,10 +11,9 @@ export interface ServerConfig {
   corsOrigins: Array<string>;
   initialStaffEmail: string;
   initialStaffPassword: string;
-  extraInvitedEmails: Array<string>;
 }
 
-const DEFAULT_DEV_MONGO_URI = "mongodb://127.0.0.1:27017/javashipped";
+const DEFAULT_DEV_MONGO_URI = "mongodb://127.0.0.1:27017/coffeeDB";
 const DEFAULT_DEV_JWT_SECRET = "javashipped-dev-jwt-secret-change-in-production";
 
 function parseCsv(value: string | undefined): Array<string> {
@@ -56,9 +55,6 @@ export function loadConfig(): ServerConfig {
     process.env["INITIAL_STAFF_EMAIL"] ?? "barista@javashipped.local"
   ).toLowerCase();
   const initialStaffPassword = process.env["INITIAL_STAFF_PASSWORD"] ?? "JavaShipped#2026";
-  const extraInvitedEmails = parseCsv(process.env["STAFF_INVITE_EMAILS"]).map((email) =>
-    email.toLowerCase(),
-  );
 
   return {
     port,
@@ -69,6 +65,5 @@ export function loadConfig(): ServerConfig {
     corsOrigins,
     initialStaffEmail,
     initialStaffPassword,
-    extraInvitedEmails,
   };
 }

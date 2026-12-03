@@ -1,8 +1,9 @@
-import { useSuspenseQuery } from "@tanstack/react-query";
+import { useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { useState } from "react";
 
 import { StatusBadge } from "@/components/coffee/StatusBadge";
-import { ORDER_STATUSES, orderQuery, orderRef } from "@/lib/coffee";
+import { cancelOrder, ORDER_STATUSES, orderQuery, orderRef } from "@/lib/coffee";
 import { pageHead } from "@/lib/page-head";
 
 export const Route = createFileRoute("/track/$orderId")({
@@ -20,7 +21,22 @@ export const Route = createFileRoute("/track/$orderId")({
 
 function OrderTracking(): React.JSX.Element {
   const { orderId } = Route.useParams();
+  const queryClient = useQueryClient();
   const { data: order } = useSuspenseQuery({ ...orderQuery(orderId), refetchInterval: 3000 });
+  const [cancelError, setCancelError] = useState("");
+
+  const cancel = useMutation({
+    mutationFn: (mobile: string): Promise<void> => cancelOrder(orderId, mobile),
+    onSuccess: async () => {
+      setCancelError("");
+      await queryClient.invalidateQueries({ queryKey: ["order", orderId] });
+      await queryClient.invalidateQueries({ queryKey: ["orders"] });
+      await queryClient.invalidateQueries({ queryKey: ["drinks"] });
+    },
+    onError: (err) => {
+      setCancelError(err.message);
+    },
+  });
 
   if (order === null) {
     return (
@@ -92,10 +108,30 @@ function OrderTracking(): React.JSX.Element {
             <p>Your order status will update as the barista prepares it.</p>
           </div>
         </div>
+        {cancelError !== "" && (
+          <div className="notice notice-error" role="alert">
+            {cancelError}
+          </div>
+        )}
         <div className="order-track-actions">
           <Link className="btn" to="/menu">
             Back to menu
           </Link>
+          {order.status === "Received" && (
+            <button
+              className="secondary cancel-button"
+              type="button"
+              disabled={cancel.isPending}
+              onClick={() => {
+                if (window.confirm("Cancel this order?")) {
+                  setCancelError("");
+                  cancel.mutate(order.mobile);
+                }
+              }}
+            >
+              {cancel.isPending ? "Cancelling…" : "Cancel order"}
+            </button>
+          )}
         </div>
       </article>
     </section>
