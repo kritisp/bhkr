@@ -1,0 +1,25 @@
+services:
+  - type: web
+    name: javashipped-api
+    runtime: node
+    plan: free
+    buildCommand: npm ci --include=dev && npm run build:server
+    startCommand: npm run start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: "10000"
+      - key: MONGODB_URI
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: CORS_ORIGIN
+        sync: false
+      - key: INITIAL_STAFF_EMAIL
+        sync: false
+      - key: INITIAL_STAFF_PASSWORD
+        sync: false
+      - key: AUTO_SEED
+        value: "true"

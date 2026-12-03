@@ -1,0 +1,9 @@
+node_modules
+dist
+.env
+.env.*
+!.env.example
+!.envexample.txt
+.git
+npm-debug.log*
+JavaShipped-MERN-Migration-Evidence.pdf
